@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VOID SYNTH — Play the Cosmos</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #04030d;
+      --panel:    #0b0921;
+      --border:   #1e1550;
+      --cyan:     #00f5ff;
+      --violet:   #b44fff;
+      --pink:     #ff2d78;
+      --gold:     #ffd700;
+      --white:    #e8e0ff;
+      --glow-c:   0 0 8px var(--cyan), 0 0 20px #00f5ff88;
+      --glow-v:   0 0 8px var(--violet), 0 0 20px #b44fff88;
+      --glow-p:   0 0 8px var(--pink), 0 0 20px #ff2d7888;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--white);
+      font-family: 'Share Tech Mono', monospace;
+      overflow-x: hidden;
+    }
+
+    /* ── Starfield ── */
+    #stars {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    }
+    .star {
+      position: absolute; border-radius: 50%;
+      background: white; animation: twinkle var(--d, 3s) infinite alternate;
+    }
+    @keyframes twinkle { from { opacity: .1; } to { opacity: .9; } }
+
+    /* ── Scanlines overlay ── */
+    body::after {
+      content: ''; position: fixed; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, #0003 2px, #0003 4px);
+      pointer-events: none; z-index: 999;
+    }
+
+    /* ── Layout ── */
+    main {
+      position: relative; z-index: 1;
+      display: flex; flex-direction: column; align-items: center;
+      min-height: 100vh; padding: 2rem 1rem 3rem;
+      gap: 2rem;
+    }
+
+    /* ── Header ── */
+    header { text-align: center; }
+    h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: clamp(2rem, 6vw, 4rem);
+      font-weight: 900;
+      letter-spacing: .2em;
+      background: linear-gradient(135deg, var(--cyan), var(--violet), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 12px #b44fff99);
+      animation: hue-shift 8s linear infinite;
+    }
+    @keyframes hue-shift { to { filter: drop-shadow(0 0 12px #ff2d7899) hue-rotate(360deg); } }
+
+    .subtitle {
+      margin-top: .4rem;
+      font-size: .85rem;
+      letter-spacing: .3em;
+      color: var(--violet);
+      text-transform: uppercase;
+      opacity: .8;
+    }
+
+    /* ── Visualizer ── */
+    #viz-wrap {
+      width: min(640px, 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 0 30px #b44fff33;
+      position: relative;
+    }
+    #viz-wrap::before {
+      content: 'WAVEFORM'; position: absolute; top: 8px; left: 12px;
+      font-size: .6rem; letter-spacing: .2em; color: var(--violet); opacity: .6;
+    }
+    canvas#viz {
+      display: block; width: 100%; height: 90px;
+      background: #07051a;
+    }
+
+    /* ── Controls row ── */
+    .controls {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: 1.2rem; align-items: center;
+      width: min(640px, 100%);
+    }
+    .ctrl-group { display: flex; flex-direction: column; align-items: center; gap: .3rem; }
+    .ctrl-label {
+      font-size: .6rem; letter-spacing: .25em; text-transform: uppercase;
+      color: var(--violet); opacity: .7;
+    }
+    select, input[type=range] {
+      background: var(--panel); border: 1px solid var(--border);
+      color: var(--cyan); border-radius: 6px;
+      font-family: 'Share Tech Mono', monospace; font-size: .8rem;
+      padding: .3rem .6rem; cursor: pointer; outline: none;
+      transition: border-color .2s;
+    }
+    select:hover, input[type=range]:hover { border-color: var(--cyan); }
+    input[type=range] { padding: .4rem .2rem; width: 100px; accent-color: var(--cyan); }
+
+    /* ── Octave selector ── */
+    .octave-btns { display: flex; gap: .4rem; }
+    .oct-btn {
+      width: 32px; height: 32px;
+      border: 1px solid var(--border); border-radius: 6px;
+      background: var(--panel); color: var(--white);
+      font-family: 'Orbitron', sans-serif; font-size: .7rem;
+      cursor: pointer; transition: all .15s;
+    }
+    .oct-btn.active {
+      border-color: var(--cyan); color: var(--cyan);
+      box-shadow: var(--glow-c);
+    }
+
+    /* ── Keyboard ── */
+    #keyboard {
+      position: relative;
+      display: flex;
+      user-select: none;
+      touch-action: none;
+    }
+    .key {
+      position: relative;
+      border-radius: 0 0 8px 8px;
+      cursor: pointer;
+      transition: background .05s, box-shadow .05s, transform .05s;
+      display: flex; align-items: flex-end; justify-content: center;
+      padding-bottom: .5rem;
+      font-size: .7rem; letter-spacing: .05em;
+    }
+
+    /* White keys */
+    .key.white {
+      width: 52px; height: 170px;
+      background: linear-gradient(180deg, #e8e0ff 0%, #c8c0ee 100%);
+      border: 1px solid #6658aa;
+      color: #3a2d7a;
+      z-index: 1;
+    }
+    .key.white:hover { background: linear-gradient(180deg, #d0eeff 0%, #a0d0ff 100%); }
+    .key.white.active {
+      background: linear-gradient(180deg, var(--cyan) 0%, #0090bb 100%);
+      box-shadow: 0 6px 20px var(--cyan), inset 0 -4px 8px #00a8cc;
+      transform: translateY(3px);
+      color: #001a22;
+    }
+
+    /* Black keys */
+    .key.black {
+      position: absolute;
+      width: 34px; height: 110px;
+      background: linear-gradient(180deg, #1e0a3c 0%, #0d0520 100%);
+      border: 1px solid var(--violet);
+      color: var(--violet);
+      z-index: 2;
+      top: 0;
+      box-shadow: 2px 4px 10px #0007;
+    }
+    .key.black:hover {
+      background: linear-gradient(180deg, #3d1070 0%, #1e0a3c 100%);
+      box-shadow: var(--glow-v), 2px 4px 10px #0007;
+    }
+    .key.black.active {
+      background: linear-gradient(180deg, var(--violet) 0%, #6a1fa0 100%);
+      box-shadow: var(--glow-v), inset 0 -3px 6px #6a1fa0;
+      transform: translateY(2px);
+      color: #1e0a3c;
+    }
+
+    /* kbd hint */
+    .key .kbd {
+      position: absolute; top: 6px;
+      font-size: .55rem; opacity: .45; letter-spacing: 0;
+      font-family: 'Share Tech Mono', monospace;
+    }
+    .key.black .kbd { color: var(--violet); }
+    .key.white .kbd { color: #5a4a9a; }
+
+    /* ── Info bar ── */
+    #info-bar {
+      width: min(640px, 100%);
+      display: flex; justify-content: space-between; align-items: center;
+      padding: .6rem 1rem;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--panel);
+      font-size: .7rem; letter-spacing: .12em;
+    }
+    #note-display {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem; font-weight: 700;
+      color: var(--cyan);
+      text-shadow: var(--glow-c);
+      min-width: 80px;
+    }
+    #freq-display { color: var(--violet); }
+    #chord-display { color: var(--gold); font-size: .65rem; }
+
+    /* ── Footer ── */
+    footer {
+      text-align: center; font-size: .65rem;
+      color: var(--border); letter-spacing: .15em;
+    }
+    footer span { color: var(--violet); }
+
+    /* ── Ripple ── */
+    .ripple {
+      position: fixed; border-radius: 50%;
+      pointer-events: none; z-index: 998;
+      border: 2px solid var(--cyan);
+      animation: ripple-out .6s ease-out forwards;
+    }
+    @keyframes ripple-out {
+      from { width: 0; height: 0; opacity: .8; transform: translate(-50%,-50%); }
+      to   { width: 100px; height: 100px; opacity: 0; transform: translate(-50%,-50%); }
+    }
+
+    /* responsive */
+    @media (max-width: 600px) {
+      .key.white { width: 36px; height: 130px; font-size: .55rem; }
+      .key.black { width: 24px; height: 85px; font-size: .5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="stars"></div>
+
+<main>
+  <header>
+    <h1>VOID SYNTH</h1>
+    <p class="subtitle">Play the Cosmos — Press Keys or Click</p>
+  </header>
+
+  <div id="viz-wrap">
+    <canvas id="viz" width="640" height="90"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Waveform</span>
+      <select id="wave-select">
+        <option value="sine">Sine</option>
+        <option value="sawtooth" selected>Sawtooth</option>
+        <option value="square">Square</option>
+        <option value="triangle">Triangle</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Reverb</span>
+      <input type="range" id="reverb" min="0" max="1" step=".05" value=".4" />
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Attack</span>
+      <input type="range" id="attack" min="0.01" max=".5" step=".01" value=".05" />
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Volume</span>
+      <input type="range" id="volume" min="0" max="1" step=".05" value=".6" />
+    </div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Octave</span>
+      <div class="octave-btns" id="octave-btns">
+        <button class="oct-btn" data-oct="2">2</button>
+        <button class="oct-btn" data-oct="3">3</button>
+        <button class="oct-btn active" data-oct="4">4</button>
+        <button class="oct-btn" data-oct="5">5</button>
+        <button class="oct-btn" data-oct="6">6</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="keyboard"></div>
+
+  <div id="info-bar">
+    <div id="note-display">—</div>
+    <div id="freq-display">Frequency: — Hz</div>
+    <div id="chord-display">Press a key to begin</div>
+  </div>
+
+  <footer>
+    VOID SYNTH &nbsp;·&nbsp; <span>Made with Web Audio API</span> &nbsp;·&nbsp; Z→M + A→L = Piano Keys
+  </footer>
+</main>
+
+<script>
+// ── Starfield ──────────────────────────────────────────────
+const starsEl = document.getElementById('stars');
+for (let i = 0; i < 160; i++) {
+  const s = document.createElement('div'); s.className = 'star';
+  const sz = Math.random() * 2.5 + .5;
+  Object.assign(s.style, {
+    width: sz + 'px', height: sz + 'px',
+    top: Math.random() * 100 + '%', left: Math.random() * 100 + '%',
+    opacity: Math.random(),
+    '--d': (2 + Math.random() * 4) + 's',
+    animationDelay: (Math.random() * 4) + 's'
+  });
+  starsEl.appendChild(s);
+}
+
+// ── Audio Engine ───────────────────────────────────────────
+let ctx, masterGain, reverbNode, analyser;
+const activeNodes = {};
+
+function ensureCtx() {
+  if (ctx) return;
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = ctx.createGain();
+  masterGain.gain.value = parseFloat(document.getElementById('volume').value);
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 512;
+  reverbNode = createReverb(ctx);
+  masterGain.connect(reverbNode);
+  reverbNode.connect(analyser);
+  analyser.connect(ctx.destination);
+  drawViz();
+}
+
+function createReverb(ctx) {
+  const conv = ctx.createConvolver();
+  const len = ctx.sampleRate * 2;
+  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  }
+  conv.buffer = buf;
+  const dryGain = ctx.createGain(); dryGain.gain.value = 1;
+  const wetGain = ctx.createGain(); wetGain.gain.value = parseFloat(document.getElementById('reverb').value);
+  const out = ctx.createGain();
+  // wire: masterGain → dryGain → out; masterGain → conv → wetGain → out
+  // We'll return a wrapper node
+  const in_ = ctx.createGain();
+  in_.connect(dryGain); dryGain.connect(out);
+  in_.connect(conv); conv.connect(wetGain); wetGain.connect(out);
+  in_._wetGain = wetGain;
+  in_._out = out;
+  // Override connect
+  const origConn = in_.connect.bind(in_);
+  in_.connectOut = (dest) => out.connect(dest);
+  document.getElementById('reverb').addEventListener('input', e => {
+    wetGain.gain.value = parseFloat(e.target.value);
+  });
+  return in_;
+}
+
+// Patch reverbNode.connect to actually connect the output
+const _origConnect = AudioNode.prototype.connect;
+
+function playNote(freq, id) {
+  ensureCtx();
+  if (activeNodes[id]) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = document.getElementById('wave-select').value;
+  osc.frequency.value = freq;
+  const att = parseFloat(document.getElementById('attack').value);
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(.8, ctx.currentTime + att);
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start();
+  activeNodes[id] = { osc, gain };
+}
+
+function stopNote(id) {
+  if (!activeNodes[id]) return;
+  const { osc, gain } = activeNodes[id];
+  const now = ctx.currentTime;
+  gain.gain.setValueAtTime(gain.gain.value, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + .4);
+  osc.stop(now + .42);
+  delete activeNodes[id];
+}
+
+// ── Note Data ──────────────────────────────────────────────
+let octave = 4;
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const SEMITONE_OFFSETS = [0,1,2,3,4,5,6,7,8,9,10,11];
+
+function noteFreq(name, oct) {
+  const idx = NOTE_NAMES.indexOf(name);
+  const semitones = (oct - 4) * 12 + idx;
+  return 261.63 * Math.pow(2, semitones / 12);
+}
+
+// 2 octaves of keys displayed
+const KEY_LAYOUT = [
+  { note:'C', type:'white', kb:'Z' },
+  { note:'C#', type:'black', kb:'S' },
+  { note:'D', type:'white', kb:'X' },
+  { note:'D#', type:'black', kb:'D' },
+  { note:'E', type:'white', kb:'C' },
+  { note:'F', type:'white', kb:'V' },
+  { note:'F#', type:'black', kb:'G' },
+  { note:'G', type:'white', kb:'B' },
+  { note:'G#', type:'black', kb:'H' },
+  { note:'A', type:'white', kb:'N' },
+  { note:'A#', type:'black', kb:'J' },
+  { note:'B', type:'white', kb:'M' },
+  // Octave +1
+  { note:'C', type:'white', kb:'Q', oct:+1 },
+  { note:'C#', type:'black', kb:'2', oct:+1 },
+  { note:'D', type:'white', kb:'W', oct:+1 },
+  { note:'D#', type:'black', kb:'3', oct:+1 },
+  { note:'E', type:'white', kb:'E', oct:+1 },
+  { note:'F', type:'white', kb:'R', oct:+1 },
+  { note:'F#', type:'black', kb:'5', oct:+1 },
+  { note:'G', type:'white', kb:'T', oct:+1 },
+  { note:'G#', type:'black', kb:'6', oct:+1 },
+  { note:'A', type:'white', kb:'Y', oct:+1 },
+  { note:'A#', type:'black', kb:'7', oct:+1 },
+  { note:'B', type:'white', kb:'U', oct:+1 },
+];
+
+const kbMap = {}; // kb letter → key config
+
+// ── Build Keyboard ─────────────────────────────────────────
+const kbEl = document.getElementById('keyboard');
+
+function buildKeyboard() {
+  kbEl.innerHTML = '';
+  kbMap = {};
+
+  // Separate whites for layout, then position blacks absolutely
+  const whites = KEY_LAYOUT.filter(k => k.type === 'white');
+  const whiteWidth = window.innerWidth < 600 ? 36 : 52;
+
+  KEY_LAYOUT.forEach((k, i) => {
+    const el = document.createElement('div');
+    const id = k.kb;
+    el.className = `key ${k.type}`;
+    el.dataset.id = id;
+    const label = document.createElement('span');
+    label.textContent = k.note;
+    const kbdSpan = document.createElement('span');
+    kbdSpan.className = 'kbd';
+    kbdSpan.textContent = k.kb;
+    el.appendChild(kbdSpan);
+    el.appendChild(label);
+
+    if (k.type === 'black') {
+      // position over previous white key
+      const prevWhites = KEY_LAYOUT.slice(0, i).filter(x => x.type === 'white').length;
+      el.style.left = (prevWhites * whiteWidth - (whiteWidth < 40 ? 12 : 17)) + 'px';
+    }
+
+    const oct = octave + (k.oct || 0);
+    const freq = noteFreq(k.note, oct);
+    el.addEventListener('mousedown', (e) => { e.preventDefault(); activateKey(id, freq, k.note, oct, el); });
+    el.addEventListener('mouseup', () => deactivateKey(id, el));
+    el.addEventListener('mouseleave', () => deactivateKey(id, el));
+    el.addEventListener('touchstart', (e) => { e.preventDefault(); activateKey(id, freq, k.note, oct, el); }, { passive: false });
+    el.addEventListener('touchend', (e) => { e.preventDefault(); deactivateKey(id, el); });
+    kbEl.appendChild(el);
+    kbMap[k.kb.toLowerCase()] = { id, freq, note: k.note, oct, el };
+  });
+}
+
+// Needs to be var so reassignment works
+var kbMap = {};
+buildKeyboard();
+
+// ── Activate/Deactivate ────────────────────────────────────
+const noteEl = document.getElementById('note-display');
+const freqEl = document.getElementById('freq-display');
+const chordEl = document.getElementById('chord-display');
+const heldNotes = new Set();
+
+const CHORD_NAMES = {
+  '0,4,7': 'Major', '0,3,7': 'Minor', '0,4,7,11': 'Major 7th',
+  '0,3,7,10': 'Minor 7th', '0,4,7,10': 'Dominant 7th',
+  '0,5,7': 'Sus4', '0,2,7': 'Sus2', '0,3,6': 'Diminished',
+  '0,4,8': 'Augmented', '0,4,7,9': 'Major 6th'
+};
+
+function detectChord(notes) {
+  if (notes.length < 2) return '';
+  const semis = notes.map(n => NOTE_NAMES.indexOf(n)).sort((a,b) => a-b);
+  const root = semis[0];
+  const intervals = semis.map(s => (s - root + 12) % 12).sort((a,b)=>a-b).join(',');
+  return CHORD_NAMES[intervals] ? `${NOTE_NAMES[root]} ${CHORD_NAMES[intervals]}` : '';
+}
+
+function activateKey(id, freq, note, oct, el) {
+  el.classList.add('active');
+  playNote(freq, id);
+  heldNotes.add(note);
+  noteEl.textContent = note + oct;
+  freqEl.textContent = 'Frequency: ' + freq.toFixed(2) + ' Hz';
+  chordEl.textContent = detectChord([...heldNotes]) || note + oct;
+  spawnRipple();
+}
+
+function deactivateKey(id, el) {
+  el.classList.remove('active');
+  stopNote(id);
+  const cfg = Object.values(kbMap).find(v => v.id === id);
+  if (cfg) heldNotes.delete(cfg.note);
+  if (heldNotes.size === 0) {
+    noteEl.textContent = '—';
+    freqEl.textContent = 'Frequency: — Hz';
+    chordEl.textContent = 'Press a key to begin';
+  }
+}
+
+// ── Keyboard Input ─────────────────────────────────────────
+const pressedKeys = new Set();
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (kbMap[k] && !pressedKeys.has(k)) {
+    pressedKeys.add(k);
+    const { id, freq, note, oct, el } = kbMap[k];
+    activateKey(id, freq, note, oct, el);
+  }
+});
+document.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (kbMap[k]) {
+    pressedKeys.delete(k);
+    const { id, el } = kbMap[k];
+    deactivateKey(id, el);
+  }
+});
+
+// ── Octave buttons ─────────────────────────────────────────
+document.querySelectorAll('.oct-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.oct-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    octave = parseInt(btn.dataset.oct);
+    buildKeyboard();
+  });
+});
+
+// ── Volume ─────────────────────────────────────────────────
+document.getElementById('volume').addEventListener('input', e => {
+  if (masterGain) masterGain.gain.value = parseFloat(e.target.value);
+});
+
+// ── Visualizer ─────────────────────────────────────────────
+const canvas = document.getElementById('viz');
+const vCtx = canvas.getContext('2d');
+
+function drawViz() {
+  requestAnimationFrame(drawViz);
+  if (!analyser) { vCtx.clearRect(0,0,canvas.width,canvas.height); return; }
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteTimeDomainData(buf);
+  vCtx.fillStyle = '#07051a';
+  vCtx.fillRect(0,0,canvas.width,canvas.height);
+
+  vCtx.lineWidth = 2;
+  const grad = vCtx.createLinearGradient(0,0,canvas.width,0);
+  grad.addColorStop(0, '#00f5ff');
+  grad.addColorStop(.5, '#b44fff');
+  grad.addColorStop(1, '#ff2d78');
+  vCtx.strokeStyle = grad;
+  vCtx.shadowColor = '#00f5ff';
+  vCtx.shadowBlur = 8;
+  vCtx.beginPath();
+  const slw = canvas.width / buf.length;
+  let x = 0;
+  for (let i = 0; i < buf.length; i++) {
+    const y = (buf[i] / 128) * (canvas.height / 2);
+    i === 0 ? vCtx.moveTo(x, y) : vCtx.lineTo(x, y);
+    x += slw;
+  }
+  vCtx.stroke();
+}
+
+// ── Ripple Effect ──────────────────────────────────────────
+function spawnRipple() {
+  // random on screen
+  const r = document.createElement('div');
+  r.className = 'ripple';
+  r.style.left = (20 + Math.random() * 60) + '%';
+  r.style.top  = (20 + Math.random() * 60) + '%';
+  const colors = ['var(--cyan)', 'var(--violet)', 'var(--pink)'];
+  r.style.borderColor = colors[Math.floor(Math.random() * colors.length)];
+  document.body.appendChild(r);
+  setTimeout(() => r.remove(), 650);
+}
+</script>
+</body>
+</html>
